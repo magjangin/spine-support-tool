@@ -1,8 +1,8 @@
 # 파이프라인 아키텍처 및 모듈 구성
 
 ## 1. 프로젝트 개요 및 타깃 환경
-- **프로젝트명:** Spine Support Tool (`v1.1.0`, `.NET 10.0` WinExe + `Avalonia 12.1.3`)
-- **목적:** 뮤즈대쉬(Muse Dash)의 `gamescene_*.bundle` 에셋 번들 추출, `spine-hwa` (`SpineViewer.exe` / `sv-cli.exe`)를 통한 Spine 3.8 몬스터/노트 배치 렌더링, BMS 커스텀 차트 에디터 노트 스킨 규격 동기화를 원클릭으로 지원하는 Avalonia UI 데스크톱 도구.
+- **프로젝트명:** Spine Support Tool (`v1.2.0`, `.NET 10.0` WinExe + `Avalonia 12.1.3`)
+- **목적:** 뮤즈대쉬(Muse Dash)의 `gamescene_*.bundle` 에셋 번들 추출, `spine-hwa` (`SpineViewer.exe` / `sv-cli.exe`)를 통한 Spine 3.8 몬스터/노트 배치 렌더링(`frame`/`sheet`/`frames`/`info`), 레시피(JSON) 정밀 재렌더, BMS 커스텀 차트 에디터 노트 스킨 규격 동기화를 원클릭으로 지원하는 Avalonia UI 데스크톱 도구.
 - **대상 게임:** Muse Dash (Unity / Il2Cpp)
   - 게임 경로: `H:\muse dash hwa` (또는 사용자 환경 커스텀 지정)
   - 에셋 번들 경로: `MuseDash_Data\StreamingAssets\aa\StandaloneWindows64\gamescene_*.bundle`
@@ -31,14 +31,17 @@
 ---
 
 ## 3. 핵심 모듈 구성
+- **`Models/RenderOptions.cs` & `Models/RecipeModels.cs`**: `frame`/`sheet`/`frames` CLI 인자 생성(`--no-crop` vs `--no-sheet-crop`), 옵션 지문 계산, `time` 숫자/문자열 혼용 JSON 컨버터.
 - **`Services/ServiceBase.cs`**: `LogReceived` / `ProgressChanged` 이벤트 공통 베이스. 이벤트는 백그라운드 스레드에서 발생할 수 있음.
-- **`Services/ProcessRunner.cs`**: 외부 프로세스 실행 공통 헬퍼(출력 수집, 취소 시 트리 종료, 타임아웃, 출력 인코딩). `sv-cli`는 UTF-8, `AssetStudio`/PowerShell은 시스템 기본 인코딩 사용.
-- **`Services/HiddenDesktop.cs`**: `sv-cli` 실행 시 Windows eframe 검은 창 표시 및 포커스 탈취를 막기 위해 비표시 데스크톱(`CreateDesktopW`)에서 프로세스를 실행.
+- **`Services/ProcessRunner.cs`**: 외부 프로세스 실행 공통 헬퍼(출력 수집, BOM 없는 UTF-8 stdin 파이프 전달, 취소 시 트리 종료, 타임아웃, 출력 인코딩). `sv-cli`는 UTF-8 No BOM, `AssetStudio`/PowerShell은 시스템 기본 인코딩 사용.
+- **`Services/HiddenDesktop.cs`**: 구버전 `sv-cli` 등에서 eframe 창이 뜰 때 Windows 검은 창 표시 및 포커스 탈취를 막기 위해 비표시 데스크톱(`CreateDesktopW`)에서 프로세스를 실행(단일 실행 폴백 및 레시피 실행에서 사용).
+- **`Services/RenderManifestService.cs`**: 출력 폴더의 `.spine-render-manifest.json`을 원자적 저장/로드하며 옵션 지문, 스켈레톤/아틀라스 크기·mtime, 출력 파일 존재 여부를 확인해 증분 스킵 처리.
 - **`Services/SpineHwaService.cs`**:
-  - `SpineViewer.exe` / `sv-cli.exe` 상태 감지 및 실행, `--help` 테스트(10초 타임아웃)
+  - `SpineViewer.exe` / `sv-cli.exe` 상태 감지 및 실행, 무인자 도움말 테스트(10초 타임아웃), `sv-cli info` 스켈레톤/스킨/애니메이션 조회
   - GitHub (`magjangin/spine-hwa`) 최신 릴리즈 ZIP 다운로드(1% 단위 진행률) 및 설치
   - 로컬 `dist.ps1` 파워셸 스크립트를 통한 Rust 소스 릴리즈 컴파일
-  - 배치 렌더: 스켈레톤(`.skel`/`.json`)마다 `sv-cli frame <파일> --root <입력루트> --skin all --scale 0.5 --out <out>` 병렬 실행, 마지막 줄 JSON(`{ok,count,results,skipped}`)을 `ParseCliSummary`로 요약
+  - `RenderAsync`: 증분 스킵 필터링 → `--batch` 상주 워커 병렬 실행(크래시 격리·구버전 자동 폴백) → `frame`/`sheet`/`frames` JSON 요약 및 매니페스트 갱신
+- **`Services/RecipeService.cs`**: `spine_mcp.py` 호환 레시피 JSON(`{"entries": [...]}` / 배열) 및 폴더 일괄 로드, `_air`↔`_road` `pair` 자동 확장, 병렬 재렌더 및 저장.
 - **`Services/BundleExtractorService.cs`**:
   - `StreamingAssets` 내 `gamescene_*.bundle` 자동 탐색
   - `AssetStudioModCLI`로 장면 태그 단위 병렬 추출, 폴더 평탄화 및 빈 폴더 자동 정리
@@ -49,7 +52,6 @@
 ---
 
 ## 4. `sv-cli` 연동 규약 (`spine-hwa` `crates/spine-viewer-core/src/headless.rs` 기준)
-- 폴더 입력 시 하위 `.skel`/`.json`을 재귀 수집하고, 2개 이상이면 자기 자신을 스켈레톤마다 자식 프로세스로 **순차** 실행(크래시 격리).
-- 진행 로그 없이 **마지막 줄에 JSON 한 덩어리**만 stdout으로 출력. 성공 시 종료 코드 `0`, `ok:false`면 `1`.
-- 출력 경로는 `--root` 기준 상대 폴더 구조를 `--out` 아래에 그대로 따라감. 파일명: 스킨 있으면 `{stem}__{skin}.png`, 없으면 `{stem}.png`.
-- 사용법(USAGE)은 stderr로 출력.
+- `sv-cli`를 인자 없이 호출하면 stderr에 전체 사용법을 출력한다(`--help`는 키-값 옵션으로 오인되어 오류 JSON 반환).
+- `--batch` 모드: `<cmd> <root> --root <root> --out <out> ... --batch`로 실행하고 stdin에 스켈레톤 절대 경로를 줄바꿈 구분(UTF-8 No BOM)으로 전달하면, 워커가 GL 컨텍스트를 1회만 초기화한 뒤 항목마다 `{"batchIndex":k,"value":{ok,count,results,skipped}}`를 stdout으로 즉시 flush하고 종료 시 `{"ok":true,"batchDone":true}`를 출력한다.
+- 출력 경로는 `--root` 기준 상대 폴더 구조를 `--out` 아래에 그대로 따라감. 파일명: 스킨 있으면 `{stem}__{skin}.png`, 없으면 `{stem}.png`. `sheet`는 `{stem}[__{skin}]_{anim}_sheet.png`/`.json`, `frames`는 `{stem}[__{skin}]/{anim}__{i}.png`.

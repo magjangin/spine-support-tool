@@ -1,6 +1,6 @@
 # Spine Support Tool (`AGENTS.md`)
 
-Muse Dash(Unity/Il2Cpp)의 `gamescene_*.bundle` 추출, `spine-hwa`(`sv-cli.exe` / `SpineViewer.exe`) Spine 3.8 배치 렌더, BMS 커스텀 차트 에디터 노트 스킨 동기화를 원클릭 자동화하는 `.NET 10.0` + `Avalonia 12.1.3` 데스크톱 도구(`v1.1.0`).
+Muse Dash(Unity/Il2Cpp)의 `gamescene_*.bundle` 추출, `spine-hwa`(`sv-cli.exe` / `SpineViewer.exe`) Spine 3.8 배치 렌더(`frame`/`sheet`/`frames`/`info` 및 레시피 재렌더), BMS 커스텀 차트 에디터 노트 스킨 동기화를 원클릭 자동화하는 `.NET 10.0` + `Avalonia 12.1.3` 데스크톱 도구(`v1.2.0`).
 
 - **대상 게임/환경:** `H:\muse dash hwa` (`MuseDash_Data\StreamingAssets\aa\StandaloneWindows64\gamescene_*.bundle`, Steam 다운그레이드 및 `.acf` 자동 업데이트 차단 환경 준수)
 - **연동 도구:** `spine-hwa` (`H:\source\repos\spine hwa`, Spine 3.8.99 C++ 런타임 직결 Rust 뷰어/CLI `sv-cli.exe`), `AssetStudioModCLI` v0.19.0 (`H:\AssetStudioMod.v0.19.0\cli\AssetStudioModCLI_net9_win64\AssetStudioModCLI.exe`)
@@ -9,22 +9,26 @@ Muse Dash(Unity/Il2Cpp)의 `gamescene_*.bundle` 추출, `spine-hwa`(`sv-cli.exe`
 
 ## 상시 불변식 (Always-On Invariants)
 1. **Spine `--scale 0.5` & BMS 분류 규칙:** 원본 스켈레톤은 인게임/Spine Pro 기준(0.5 배율)의 2배이므로 렌더 시 `--scale 0.5` 필수. `BmsSyncService`는 `장면NN\NNMM\`(`01~03` 보스는 `장면NN\보스\NNMM\`)로 증분 동기화(크기+수정시각 동일 시 스킵)하며 소스/대상 폴더 포함 관계면 거부.
-2. **스켈레톤 병렬 호출 & 숨김 데스크톱:** `sv-cli frame <폴더>`는 내부 순차 supervise이므로 툴이 스켈레톤 단위로 `sv-cli frame <파일> --root <입력루트>`를 직접 병렬 실행(`AppConfig.MaxParallelJobs`, `0`=코어/2, `1~6`). Windows eframe 검은 창·포커스 탈취 차단을 위해 `HiddenDesktop`(`CreateDesktopW`)에서 실행(줄 단위 콜백·타임아웃 미지원, 실패 시 일반 실행 폴백).
-3. **번들 평탄화 & 프로세스 트리 정리:** `AssetStudioModCLI` 추출 직후 `TextAsset\`·`Texture2D\`를 `장면NN\원본`으로 평탄화하고 빈 폴더 삭제. 모든 외부 CLI는 `ProcessRunner`로 실행(`sv-cli` UTF-8, AssetStudio/PowerShell 시스템 기본 인코딩)하며 취소·창 종료 시 `Kill(entireProcessTree)` 동기 등록으로 즉시 정리.
-4. **UI 스레드 비차단 & 설정 원자적 저장:** 서비스는 `ConfigureAwait(false)` + 스레드 풀에서 실행하고 로그·진행률은 `ConcurrentQueue` + `DispatcherTimer` 100ms 틱(1,000줄 링 버퍼, 줄당 2,000자 캡)으로 스로틀. `appsettings.json`은 임시 파일 교체로 원자적 저장하고 손상 시 `.bak` 백업.
-5. **단일 EXE 릴리즈 & 버전 동기화:** `SpineSupportTool-v<버전>-win-x64.zip`에는 `publish\SpineSupportTool.exe`만 포함(`.pdb` 및 빈 `appsettings.json` 제외). 버전 변경 시 `SpineSupportTool.csproj` `<Version>`과 `MainWindow.axaml` 헤더 동시 갱신.
+2. **`sv-cli --batch` 상주 워커 & 증분 매니페스트:** `SpineHwaService.RenderAsync`는 `UseBatchWorker=true`일 때 스켈레톤 목록을 병렬 버킷(`AppConfig.MaxParallelJobs`, `0`=코어/2, `1~6`)으로 나눠 `sv-cli <cmd> <root> --root <root> --out <out> ... --batch`에 **UTF-8 No BOM** stdin으로 전달한다(크래시 시 해당 입력만 스킵 기록 후 새 워커 재개, 구버전 `sv-cli`는 단일 실행 + `HiddenDesktop` 폴백). `SkipUpToDate=true`일 때는 `<out>\.spine-render-manifest.json`으로 옵션 지문·원본/아틀라스 mtime·출력 파일을 검증해 변경 없는 스켈레톤을 건너뛴다.
+3. **고급 렌더(`frame`/`sheet`/`frames`/`info`) & 레시피(`RecipeService`):** `RenderOptions`는 `sheet` 모드에서 `--no-sheet-crop`/`--no-json`, `frame`/`frames` 모드에서 `--no-crop`을 구분한다. `sv-cli` 도움말은 무인자 호출(`Array.Empty<string>()`)로 조회한다. `RecipeService`는 `entries` / 배열 JSON(`time` 숫자·문자열 혼용)과 `pair=true`(`_air`↔`_road`) 확장을 지원한다.
+4. **번들 평탄화 & 프로세스 트리 정리:** `AssetStudioModCLI` 추출 직후 `TextAsset\`·`Texture2D\`를 `장면NN\원본`으로 평탄화하고 빈 폴더 삭제. 모든 외부 CLI는 `ProcessRunner`로 실행(`sv-cli` UTF-8 No BOM, AssetStudio/PowerShell 시스템 기본 인코딩)하며 취소·창 종료 시 `Kill(entireProcessTree)` 동기 등록으로 즉시 정리.
+5. **UI 스레드 비차단 & 설정 원자적 저장:** 서비스는 `ConfigureAwait(false)` + 스레드 풀에서 실행하고 로그·진행률은 `ConcurrentQueue` + `DispatcherTimer` 100ms 틱(1,000줄 링 버퍼, 줄당 2,000자 캡)으로 스로틀. `appsettings.json`은 임시 파일 교체로 원자적 저장하고 손상 시 `.bak` 백업.
+6. **단일 EXE 릴리즈 & 버전 동기화:** `SpineSupportTool-v<버전>-win-x64.zip`에는 `publish\SpineSupportTool.exe`만 포함(`.pdb` 및 빈 `appsettings.json` 제외). 버전 변경 시 `SpineSupportTool.csproj` `<Version>`과 `MainWindow.axaml` 헤더 동시 갱신.
 
 ---
 
 ## 빌드 · 실행 · 검증 명령
 ```powershell
+# 단위 테스트 실행
+dotnet test SpineSupportTool.slnx
+
 # 디버그 빌드
 dotnet build SpineSupportTool\SpineSupportTool.csproj
 
 # 단독 실행 Self-Contained SingleFile 릴리즈 배포 (publish\SpineSupportTool.exe)
 dotnet publish SpineSupportTool\SpineSupportTool.csproj -c Release -o publish
 ```
-- **회귀 검증:** `Models/`, `Services/`는 Avalonia 비의존이므로 콘솔 하네스에 `<Compile Include="...\Services\*.cs" />`로 링크해 `H:\muse dash hwa` 실번들로 추출→렌더→BMS 동기화 후 `diff -rq` 비교.
+- **회귀 검증:** `SpineSupportTool.Tests`(xUnit) 단위 테스트 + `H:\muse dash hwa` / `장면01` 실에셋 기반 배치(`--batch` vs 단일 실행 PNG SHA-256 동일성), 증분 스킵, `sheet`/`frames`/`info`, 레시피(`ln01.json`, `ln03.json`) 및 BMS `diff -rq` 비교.
 - **릴리즈 배포:** `gh release create v<버전> SpineSupportTool-v<버전>-win-x64.zip --target main --notes-file <노트>` (업로드 전 임시 폴더 압축 해제 후 실행·창 표시 확인).
 
 ---
