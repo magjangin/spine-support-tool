@@ -19,6 +19,9 @@ public sealed record ProcessResult(int ExitCode, string StdOut, string StdErr)
 /// </summary>
 public static class ProcessRunner
 {
+    /// <summary>BOM 없는 UTF-8 인코딩 (Rust/Python stdin 파이프 전달 시 BOM 오인식 방지).</summary>
+    public static readonly Encoding Utf8NoBomEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+
     public static async Task<ProcessResult> RunAsync(
         string fileName,
         IEnumerable<string> arguments,
@@ -28,11 +31,13 @@ public static class ProcessRunner
         TimeSpan? timeout = null,
         Encoding? outputEncoding = null,
         bool hiddenDesktop = false,
+        string? standardInput = null,
+        Encoding? inputEncoding = null,
         CancellationToken ct = default)
     {
         // GUI 창을 띄우는 도구(sv-cli)는 숨김 데스크톱에서 실행해 화면 깜빡임/포커스 탈취를 막는다.
-        // 줄 단위 콜백·타임아웃이 필요 없는 경우에만 사용하며, 데스크톱을 만들 수 없으면 일반 실행으로 대체한다.
-        if (hiddenDesktop && onStdOutLine == null && onStdErrLine == null && timeout == null
+        // 줄 단위 콜백·타임아웃·stdin 전달이 필요 없는 경우에만 사용하며, 데스크톱을 만들 수 없으면 일반 실행으로 대체한다.
+        if (hiddenDesktop && standardInput == null && onStdOutLine == null && onStdErrLine == null && timeout == null
             && HiddenDesktop.DesktopName is { } desktop)
         {
             return await HiddenDesktop.RunAsync(desktop, fileName, arguments, workingDirectory,
@@ -41,6 +46,7 @@ public static class ProcessRunner
 
         var psi = new ProcessStartInfo(fileName)
         {
+            RedirectStandardInput = standardInput != null,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -49,6 +55,10 @@ public static class ProcessRunner
             StandardOutputEncoding = outputEncoding,
             StandardErrorEncoding = outputEncoding,
         };
+        if (standardInput != null)
+        {
+            psi.StandardInputEncoding = inputEncoding ?? Utf8NoBomEncoding;
+        }
         foreach (var arg in arguments) psi.ArgumentList.Add(arg);
         if (!string.IsNullOrEmpty(workingDirectory)) psi.WorkingDirectory = workingDirectory;
 
@@ -86,6 +96,27 @@ public static class ProcessRunner
         // 취소 즉시(동기적으로) 프로세스 트리를 종료한다. 창 종료 시에도 고아 프로세스가 남지 않게 하기 위함.
         using var killRegistration = waitToken.Register(() => KillTree(proc));
 
+        Task? writeInputTask = null;
+        if (standardInput != null)
+        {
+            writeInputTask = Task.Run(async () =>
+            {
+                try
+                {
+                    await proc.StandardInput.WriteAsync(standardInput.AsMemory(), waitToken).ConfigureAwait(false);
+                    await proc.StandardInput.FlushAsync(waitToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is System.IO.IOException or ObjectDisposedException or OperationCanceledException)
+                {
+                    // 자식 프로세스가 조기 종료되었거나 취소된 경우 파이프 닫힘은 정상 흐름이다.
+                }
+                finally
+                {
+                    try { proc.StandardInput.Close(); } catch { /* 이미 닫힘 무시 */ }
+                }
+            }, CancellationToken.None);
+        }
+
         try
         {
             await proc.WaitForExitAsync(waitToken).ConfigureAwait(false);
@@ -97,6 +128,13 @@ public static class ProcessRunner
                 throw new TimeoutException($"프로세스가 제한 시간({timeout!.Value.TotalSeconds:F0}초)을 초과해 종료했습니다: {fileName}");
             }
             throw;
+        }
+        finally
+        {
+            if (writeInputTask != null)
+            {
+                try { await writeInputTask.ConfigureAwait(false); } catch { /* 대기 정리 */ }
+            }
         }
 
         // WaitForExitAsync는 리다이렉트된 스트림이 EOF까지 비워진 뒤 반환되므로 여기서 출력은 완결 상태다.

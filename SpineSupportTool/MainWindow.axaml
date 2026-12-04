@@ -59,7 +59,7 @@
             <Grid ColumnDefinitions="*, Auto">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                     <TextBlock Text="⚡ Spine Support Tool" FontSize="20" FontWeight="Bold" Foreground="#4C6EF5" VerticalAlignment="Center"/>
-                    <TextBlock Text="v1.1 (Muse Dash &amp; Spine 3.8 Workstation)" FontSize="13" Opacity="0.6" VerticalAlignment="Center" Margin="5,2,0,0"/>
+                    <TextBlock Text="v1.2 (Muse Dash &amp; Spine 3.8 Workstation)" FontSize="13" Opacity="0.6" VerticalAlignment="Center" Margin="5,2,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                     <Button Name="BtnOpenViewerTop" Content="🎮 SpineViewer 실행" Click="OnLaunchViewerClick"/>
@@ -182,13 +182,14 @@
                         <Border Classes="card">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Spine 3.8 고속 배치 렌더러 (sv-cli)" Classes="header"/>
-                                <TextBlock Text="추출된 스켈레톤(.skel)과 아틀라스(.atlas)를 바탕으로 투명 PNG 노트를 자동으로 일괄 렌더링합니다." Classes="sub"/>
+                                <TextBlock Text="추출된 스켈레톤(.skel/.json)과 아틀라스(.atlas)를 바탕으로 투명 PNG 프레임, 스프라이트 시트, 다중 샘플을 일괄 렌더링합니다." Classes="sub"/>
 
-                                <Grid ColumnDefinitions="140, *" RowDefinitions="Auto, Auto, Auto, Auto" Margin="0,4">
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="입력 폴더:" VerticalAlignment="Center"/>
-                                    <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="*, Auto" Margin="0,3">
-                                        <TextBox Name="TxtRenderInputDir" Text=""/>
-                                        <Button Grid.Column="1" Content="찾기..." Margin="6,0,0,0" Click="OnBrowseRenderInputDirClick"/>
+                                <Grid ColumnDefinitions="140, *" RowDefinitions="Auto, Auto, Auto, Auto, Auto, Auto" Margin="0,4">
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="입력 경로:" VerticalAlignment="Center"/>
+                                    <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="*, Auto, Auto" Margin="0,3">
+                                        <TextBox Name="TxtRenderInputDir" Text="" PlaceholderText="폴더 또는 단일 .skel/.json 파일"/>
+                                        <Button Grid.Column="1" Content="폴더..." Margin="6,0,0,0" Click="OnBrowseRenderInputDirClick"/>
+                                        <Button Grid.Column="2" Content="파일..." Margin="6,0,0,0" Click="OnBrowseRenderInputFileClick"/>
                                     </Grid>
 
                                     <TextBlock Grid.Row="1" Grid.Column="0" Text="출력 폴더:" VerticalAlignment="Center"/>
@@ -197,28 +198,187 @@
                                         <Button Grid.Column="1" Content="찾기..." Margin="6,0,0,0" Click="OnBrowseRenderOutputDirClick"/>
                                     </Grid>
 
-                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="렌더링 배율 (Scale):" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="렌더 모드:" VerticalAlignment="Center"/>
                                     <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="10" Margin="0,3">
-                                        <ComboBox Name="CmbScale" SelectedIndex="0" Width="170">
-                                            <ComboBoxItem Content="0.5 (뮤즈대쉬 표준)"/>
-                                            <ComboBoxItem Content="1.0 (원본 원시 크기)"/>
-                                            <ComboBoxItem Content="0.25 (소형 프리뷰)"/>
+                                        <ComboBox Name="CmbRenderMode" SelectedIndex="0" Width="280" SelectionChanged="OnRenderModeChanged">
+                                            <ComboBoxItem Content="frame — 단일 프레임 PNG"/>
+                                            <ComboBoxItem Content="sheet — 스프라이트 시트 PNG + JSON"/>
+                                            <ComboBoxItem Content="frames — 다중 시점 샘플 PNG"/>
                                         </ComboBox>
-                                        <TextBlock Text="※ 뮤즈대쉬 인게임 몬스터 및 BMS 에디터 스킨은 0.5 배율이 기본 규격입니다." Opacity="0.6" VerticalAlignment="Center"/>
+                                        <TextBlock Text="※ frame 외에 애니메이션 시트(sheet)와 후보 시점 추출(frames)을 지원합니다." Opacity="0.6" VerticalAlignment="Center"/>
                                     </StackPanel>
 
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="스킨 옵션 (Skin):" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="3" Grid.Column="1" Name="TxtRenderSkin" Text="all" Margin="0,3"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="렌더링 배율 (Scale):" VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="0,3">
+                                        <NumericUpDown Name="NumRenderScale" Minimum="0.01" Maximum="1.0" Increment="0.05" FormatString="0.##" Value="0.5" Width="130"/>
+                                        <Button Content="0.25" Padding="8,4" Tag="0.25" Click="OnSetScalePresetClick"/>
+                                        <Button Content="0.5 (뮤즈대쉬)" Padding="8,4" Tag="0.5" Click="OnSetScalePresetClick"/>
+                                        <Button Content="1.0 (원본)" Padding="8,4" Tag="1.0" Click="OnSetScalePresetClick"/>
+                                    </StackPanel>
+
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="스킨 (Skin):" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="4" Grid.Column="1" Name="TxtRenderSkin" Text="all" Margin="0,3" PlaceholderText="all, 스킨 이름, 또는 비우면 default"/>
+
+                                    <TextBlock Grid.Row="5" Grid.Column="0" Text="아틀라스 (선택):" VerticalAlignment="Center"/>
+                                    <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="*, Auto" Margin="0,3">
+                                        <TextBox Name="TxtRenderAtlas" Text="" PlaceholderText="비우면 같은 폴더에서 리전 매칭으로 자동 선택 (.atlas)"/>
+                                        <Button Grid.Column="1" Content="찾기..." Margin="6,0,0,0" Click="OnBrowseRenderAtlasClick"/>
+                                    </Grid>
                                 </Grid>
 
-                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-                                    <Button Name="BtnStartBatchRender" Classes="primary" Content="⚡ 몬스터/노트 일괄 렌더링 시작" Click="OnStartBatchRenderClick"/>
-                                    <Button Content="📁 렌더링 결과 폴더 열기" Click="OnOpenRenderOutputDirClick"/>
-                                </StackPanel>
+                                <WrapPanel Orientation="Horizontal" Margin="0,2">
+                                    <CheckBox Name="ChkSkipUpToDate" Content="변경 없는 스켈레톤 건너뛰기 (증분)" IsChecked="True" Margin="0,0,16,4"/>
+                                    <CheckBox Name="ChkUseBatchWorker" Content="sv-cli --batch 고속 워커 사용" IsChecked="True" Margin="0,0,16,4"/>
+                                    <CheckBox Name="ChkKeepShadow" Content="바닥 그림자 유지 (--keep-shadow)" Margin="0,0,16,4"/>
+                                    <CheckBox Name="ChkNoCrop" Content="크롭 끄기 (--no-crop)" Margin="0,0,16,4"/>
+                                    <CheckBox Name="ChkNoPma" Content="PMA 끄기 (--no-pma)" Margin="0,0,16,4"/>
+                                </WrapPanel>
+
+                                <!-- 모드별 전용 옵션 -->
+                                <Border Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}" CornerRadius="6" Padding="12" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                                    <StackPanel Spacing="8">
+                                        <!-- frame 모드 -->
+                                        <StackPanel Name="PnlFrameOptions" IsVisible="True" Spacing="6">
+                                            <TextBlock Text="frame 전용 옵션" FontWeight="SemiBold"/>
+                                            <Grid ColumnDefinitions="130, *" RowDefinitions="Auto, Auto">
+                                                <TextBlock Grid.Row="0" Grid.Column="0" Text="애니메이션:" VerticalAlignment="Center"/>
+                                                <TextBox Grid.Row="0" Grid.Column="1" Name="TxtFrameAnimation" PlaceholderText="비우면 standby 우선 자동 선택" Margin="0,2"/>
+
+                                                <TextBlock Grid.Row="1" Grid.Column="0" Text="시점 (--time):" VerticalAlignment="Center"/>
+                                                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="0,2">
+                                                    <ComboBox Name="CmbFrameTimeMode" SelectedIndex="0" Width="220" SelectionChanged="OnFrameTimeModeChanged">
+                                                        <ComboBoxItem Content="자동 (0초 / 비면 largest)"/>
+                                                        <ComboBoxItem Content="largest (최대 면적)"/>
+                                                        <ComboBoxItem Content="직접 입력 (초)"/>
+                                                    </ComboBox>
+                                                    <TextBox Name="TxtFrameTimeValue" Width="130" IsEnabled="False" PlaceholderText="예: 0.84"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <!-- sheet 모드 -->
+                                        <StackPanel Name="PnlSheetOptions" IsVisible="False" Spacing="6">
+                                            <TextBlock Text="sheet 전용 옵션" FontWeight="SemiBold"/>
+                                            <Grid ColumnDefinitions="130, *" RowDefinitions="Auto, Auto">
+                                                <TextBlock Grid.Row="0" Grid.Column="0" Text="애니메이션:" VerticalAlignment="Center"/>
+                                                <TextBox Grid.Row="0" Grid.Column="1" Name="TxtSheetAnimation" PlaceholderText="비우면 standby 우선 자동 선택" Margin="0,2"/>
+
+                                                <TextBlock Grid.Row="1" Grid.Column="0" Text="FPS / 열 수:" VerticalAlignment="Center"/>
+                                                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="12" Margin="0,2">
+                                                    <TextBlock Text="FPS:" VerticalAlignment="Center"/>
+                                                    <NumericUpDown Name="NumSheetFps" Minimum="1" Maximum="120" Increment="1" FormatString="0.#" Value="24" Width="110"/>
+                                                    <TextBlock Text="열 수(Cols):" VerticalAlignment="Center"/>
+                                                    <NumericUpDown Name="NumSheetCols" Minimum="1" Maximum="64" Increment="1" FormatString="0" Value="8" Width="110"/>
+                                                    <CheckBox Name="ChkSheetWriteJson" Content="메타데이터 JSON 저장" IsChecked="True" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <!-- frames 모드 -->
+                                        <StackPanel Name="PnlFramesOptions" IsVisible="False" Spacing="6">
+                                            <TextBlock Text="frames 전용 옵션" FontWeight="SemiBold"/>
+                                            <Grid ColumnDefinitions="130, *" RowDefinitions="Auto, Auto">
+                                                <TextBlock Grid.Row="0" Grid.Column="0" Text="애니메이션 목록:" VerticalAlignment="Center"/>
+                                                <TextBox Grid.Row="0" Grid.Column="1" Name="TxtFramesAnimations" PlaceholderText="쉼표 구분, 비우면 전체 (예: standby,in_nor_33)" Margin="0,2"/>
+
+                                                <TextBlock Grid.Row="1" Grid.Column="0" Text="샘플 수:" VerticalAlignment="Center"/>
+                                                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="10" Margin="0,2">
+                                                    <NumericUpDown Name="NumFramesSamples" Minimum="1" Maximum="24" Increment="1" FormatString="0" Value="5" Width="120"/>
+                                                    <TextBlock Text="(애니메이션당 1~24개 시점)" Opacity="0.6" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <WrapPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <Button Name="BtnStartBatchRender" Classes="primary" Content="⚡ 일괄 렌더링 시작" Click="OnStartBatchRenderClick" Margin="0,0,8,4"/>
+                                    <Button Name="BtnInspectSkeletons" Content="🔍 스켈레톤 정보 조회 (info)" Click="OnInspectSkeletonsClick" Margin="0,0,8,4"/>
+                                    <Button Name="BtnClearRenderCache" Content="🧹 증분 캐시 초기화" Click="OnClearRenderCacheClick" Margin="0,0,8,4"/>
+                                    <Button Content="📁 렌더링 결과 폴더 열기" Click="OnOpenRenderOutputDirClick" Margin="0,0,8,4"/>
+                                </WrapPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
+            </TabItem>
+
+            <!-- 탭 4: 레시피 재렌더 -->
+            <TabItem Header="📜 레시피 재렌더">
+                <Grid RowDefinitions="Auto, *, Auto" Margin="0,8,0,0">
+                    <Border Grid.Row="0" Classes="card" Margin="0,0,0,8">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*, Auto">
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="레시피(JSON) 기반 정밀 재렌더" Classes="header"/>
+                                    <TextBlock Text="entries 배열이 담긴 레시피 JSON(ln01.json 등)을 불러와 스켈레톤별 애니메이션·시점·스킨·pair 짝을 일괄 재렌더합니다." Classes="sub"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <Button Content="📂 JSON 열기..." Click="OnLoadRecipeFileClick"/>
+                                    <Button Content="📁 폴더 불러오기..." Click="OnLoadRecipeDirClick"/>
+                                    <Button Content="💾 저장..." Click="OnSaveRecipeFileClick"/>
+                                    <Button Content="전체 선택" Click="OnSelectAllRecipesClick"/>
+                                    <Button Content="선택 해제" Click="OnDeselectAllRecipesClick"/>
+                                    <Button Content="비우기" Click="OnClearRecipesClick"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid ColumnDefinitions="110, *, Auto, Auto" Margin="0,2">
+                                <TextBlock Grid.Column="0" Text="출력 폴더:" VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1" Name="TxtRecipeOutputDir" Text=""/>
+                                <Button Grid.Column="2" Content="찾기..." Margin="6,0,0,0" Click="OnBrowseRecipeOutputDirClick"/>
+                                <Button Grid.Column="3" Content="📁 결과 폴더 열기" Margin="6,0,0,0" Click="OnOpenRecipeOutputDirClick"/>
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" Spacing="14">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock Text="기본 배율:" VerticalAlignment="Center"/>
+                                    <NumericUpDown Name="NumRecipeScale" Minimum="0.01" Maximum="1.0" Increment="0.05" FormatString="0.##" Value="0.5" Width="110"/>
+                                </StackPanel>
+                                <CheckBox Name="ChkRecipeKeepShadow" Content="그림자 유지" VerticalAlignment="Center"/>
+                                <CheckBox Name="ChkRecipeNoCrop" Content="크롭 끄기" VerticalAlignment="Center"/>
+                                <CheckBox Name="ChkRecipeNoPma" Content="PMA 끄기" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 레시피 목록 -->
+                    <Border Grid.Row="1" Background="{DynamicResource SystemControlBackgroundAltHighBrush}" CornerRadius="6" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1">
+                        <ListBox Name="LstRecipeEntries">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="models:RecipeEntry">
+                                    <Grid ColumnDefinitions="Auto, 55, 190, *, 160, 70, Auto" Margin="4,2">
+                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center"/>
+                                        <Border Grid.Column="1" Background="#224C6EF5" CornerRadius="4" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding StatusBadge}" FontSize="11" FontWeight="Bold" Foreground="#4C6EF5"/>
+                                        </Border>
+                                        <TextBlock Grid.Column="2" Text="{Binding FileName}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0,0,0" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="3" Text="{Binding SummaryText}" Opacity="0.8" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="4" Text="{Binding OutputDisplayName}" Opacity="0.7" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="5" Text="{Binding PairBadge}" Foreground="#2B8A3E" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                        <Button Grid.Column="6" Content="🎮" Padding="8,3" ToolTip.Tip="SpineViewer로 열기" Tag="{Binding ResolvedPath}" Click="OnOpenRecipeEntryViewerClick"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+
+                    <!-- 하단 항목 추가 & 실행 -->
+                    <Grid Grid.Row="2" ColumnDefinitions="*, Auto" Margin="0,8,0,0">
+                        <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBox Name="TxtNewRecipePath" Width="210" PlaceholderText="스켈레톤(.skel/.json) 경로" Margin="0,2,4,2"/>
+                            <Button Content="..." Padding="8,5" Click="OnBrowseNewRecipePathClick" Margin="0,2,6,2"/>
+                            <TextBox Name="TxtNewRecipeAnim" Width="110" PlaceholderText="애니메이션" Margin="0,2,4,2"/>
+                            <TextBox Name="TxtNewRecipeTime" Width="85" PlaceholderText="시점(0.84/largest)" Margin="0,2,4,2"/>
+                            <TextBox Name="TxtNewRecipeSkin" Width="80" PlaceholderText="스킨" Margin="0,2,4,2"/>
+                            <TextBox Name="TxtNewRecipeName" Width="100" PlaceholderText="출력명(선택)" Margin="0,2,6,2"/>
+                            <CheckBox Name="ChkNewRecipePair" Content="pair" VerticalAlignment="Center" Margin="0,2,6,2"/>
+                            <Button Content="+ 추가" Click="OnAddRecipeEntryClick" Margin="0,2,4,2"/>
+                            <Button Content="선택 삭제" Click="OnRemoveSelectedRecipeClick" Margin="0,2,4,2"/>
+                        </WrapPanel>
+                        <Button Grid.Column="1" Name="BtnStartRecipeRender" Classes="primary" Content="⚡ 레시피 일괄 렌더링 시작" VerticalAlignment="Center" Click="OnStartRecipeRenderClick" Margin="8,0,0,0"/>
+                    </Grid>
+                </Grid>
             </TabItem>
 
             <!-- 탭 4: BMS 노트 스킨 동기화 -->

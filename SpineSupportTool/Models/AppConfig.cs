@@ -24,6 +24,15 @@ public class AppConfig
     /// <summary>번들 추출/렌더링 동시 실행 프로세스 수. 0 이하이면 CPU 코어 수 기준 자동.</summary>
     public int MaxParallelJobs { get; set; }
 
+    /// <summary>변경 없는 스켈레톤을 매니페스트 기반으로 건너뛸지 여부.</summary>
+    public bool SkipUpToDateRender { get; set; } = true;
+
+    /// <summary>sv-cli --batch 상주 워커 모드를 사용할지 여부.</summary>
+    public bool UseBatchWorker { get; set; } = true;
+
+    /// <summary>마지막으로 불러온 레시피 파일 또는 폴더 경로.</summary>
+    public string LastRecipePath { get; set; } = string.Empty;
+
     [JsonIgnore]
     public int EffectiveParallelJobs => ResolveParallelJobs(MaxParallelJobs);
 
@@ -32,9 +41,6 @@ public class AppConfig
 
     [JsonIgnore]
     public string ExtractedOutputDir => GetExtractedDir(WorkOutputDir);
-
-    [JsonIgnore]
-    public string RenderOutputDir => GetRenderDir(WorkOutputDir);
 
     [JsonIgnore]
     public string SpineViewerExe => CombineIfSet(SpineHwaPath, @"bin\SpineViewer.exe");
