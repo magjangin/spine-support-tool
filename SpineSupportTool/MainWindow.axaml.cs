@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -15,6 +16,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using SpineSupportTool.Models;
 using SpineSupportTool.Services;
+using RenderOptions = SpineSupportTool.Models.RenderOptions;
 
 namespace SpineSupportTool;
 
@@ -28,8 +30,10 @@ public partial class MainWindow : Window
     private readonly SpineHwaService _spineHwaService;
     private readonly BundleExtractorService _bundleService;
     private readonly BmsSyncService _bmsService;
+    private readonly RecipeService _recipeService;
 
     private readonly ObservableCollection<BundleItem> _bundles = new();
+    private readonly ObservableCollection<RecipeEntry> _recipeEntries = new();
     private readonly ConcurrentQueue<string> _pendingLogs = new();
     private readonly Queue<string> _logLines = new();
     private readonly StringBuilder _logBuilder = new();
@@ -50,15 +54,21 @@ public partial class MainWindow : Window
         _spineHwaService = new SpineHwaService(_configService);
         _bundleService = new BundleExtractorService(_configService);
         _bmsService = new BmsSyncService();
+        _recipeService = new RecipeService();
 
-        foreach (var service in new ServiceBase[] { _spineHwaService, _bundleService, _bmsService })
+        foreach (var service in new ServiceBase[] { _spineHwaService, _bundleService, _bmsService, _recipeService })
         {
             service.LogReceived += AppendLog;
             service.ProgressChanged += QueueProgress;
         }
 
-        _taskButtons = new[] { BtnDownloadRelease, BtnBuildLocal, BtnTestCli, BtnStartExtractBundles, BtnStartBatchRender, BtnSyncBms };
+        _taskButtons = new[]
+        {
+            BtnDownloadRelease, BtnBuildLocal, BtnTestCli, BtnStartExtractBundles,
+            BtnStartBatchRender, BtnInspectSkeletons, BtnStartRecipeRender, BtnSyncBms
+        };
         LstBundles.ItemsSource = _bundles;
+        LstRecipeEntries.ItemsSource = _recipeEntries;
 
         // 로그/진행률을 100ms 간격으로 묶어서 반영해 대량 출력 시 UI 스레드 포화를 막는다.
         _uiFlushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
@@ -74,8 +84,27 @@ public partial class MainWindow : Window
         LoadConfigToUi(_configService.Config);
         RefreshSpineHwaStatus();
         RefreshBundles();
+        TryRestoreLastRecipe(_configService.Config.LastRecipePath);
         if (_configService.LastError != null) AppendLog($"[설정] {_configService.LastError}");
-        AppendLog("[시스템] Spine Support Tool 초기화 완료.");
+        AppendLog("[시스템] Spine Support Tool v1.2 초기화 완료.");
+    }
+
+    private void TryRestoreLastRecipe(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            var fallbackDir = _configService.Config.ExtractedOutputDir;
+            List<RecipeEntry>? loaded = File.Exists(path)
+                ? _recipeService.LoadFromFile(path, fallbackDir)
+                : (Directory.Exists(path) ? _recipeService.LoadFromDirectory(path, fallbackDir) : null);
+            if (loaded == null) return;
+            foreach (var entry in loaded) _recipeEntries.Add(entry);
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[레시피] 이전 레시피 복원 건너뜀: {ex.Message}");
+        }
     }
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
@@ -97,6 +126,8 @@ public partial class MainWindow : Window
         NumParallelJobs.Value = cfg.MaxParallelJobs;
         TxtGithubUrl.Text = cfg.GithubRepoUrl;
         TxtBmsTargetDir.Text = cfg.BmsNoteSkinDir;
+        ChkSkipUpToDate.IsChecked = cfg.SkipUpToDateRender;
+        ChkUseBatchWorker.IsChecked = cfg.UseBatchWorker;
         UpdateConfigDerivedPaths(cfg.WorkOutputDir);
         UpdateParallelHint();
     }
@@ -108,6 +139,7 @@ public partial class MainWindow : Window
         TxtBundleTargetDir.Text = ext;
         TxtRenderInputDir.Text = ext;
         TxtRenderOutputDir.Text = render;
+        TxtRecipeOutputDir.Text = render;
         TxtBmsSourceDir.Text = render;
     }
 
@@ -378,39 +410,316 @@ public partial class MainWindow : Window
     private async void OnBrowseRenderInputDirClick(object? sender, RoutedEventArgs e) =>
         await BrowseFolderIntoAsync(TxtRenderInputDir, "렌더링할 스켈레톤 폴더 선택");
 
+    private async void OnBrowseRenderInputFileClick(object? sender, RoutedEventArgs e)
+    {
+        var file = await PickFileAsync("렌더링할 스켈레톤 파일 선택", "Spine 스켈레톤 (*.skel, *.json)", "*.skel", "*.json");
+        if (file != null) TxtRenderInputDir.Text = file;
+    }
+
     private async void OnBrowseRenderOutputDirClick(object? sender, RoutedEventArgs e) =>
         await BrowseFolderIntoAsync(TxtRenderOutputDir, "렌더링 결과 저장 폴더 선택");
 
+    private async void OnBrowseRenderAtlasClick(object? sender, RoutedEventArgs e)
+    {
+        var file = await PickFileAsync("아틀라스 파일 선택", "Spine 아틀라스 (*.atlas)", "*.atlas");
+        if (file != null) TxtRenderAtlas.Text = file;
+    }
+
+    private void OnRenderModeChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (PnlFrameOptions == null || PnlSheetOptions == null || PnlFramesOptions == null || ChkNoCrop == null) return;
+
+        int idx = CmbRenderMode.SelectedIndex;
+        PnlFrameOptions.IsVisible = idx == 0;
+        PnlSheetOptions.IsVisible = idx == 1;
+        PnlFramesOptions.IsVisible = idx == 2;
+        ChkNoCrop.Content = idx == 1 ? "크롭 끄기 (--no-sheet-crop)" : "크롭 끄기 (--no-crop)";
+    }
+
+    private void OnFrameTimeModeChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (TxtFrameTimeValue == null) return;
+        TxtFrameTimeValue.IsEnabled = CmbFrameTimeMode.SelectedIndex == 2;
+    }
+
+    private void OnSetScalePresetClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tag }
+            && decimal.TryParse(tag, NumberStyles.Float, CultureInfo.InvariantCulture, out var val))
+        {
+            NumRenderScale.Value = val;
+        }
+    }
+
+    private RenderOptions? TryBuildRenderOptions()
+    {
+        var mode = CmbRenderMode.SelectedIndex switch
+        {
+            1 => RenderMode.Sheet,
+            2 => RenderMode.Frames,
+            _ => RenderMode.Frame,
+        };
+
+        string? time = null;
+        if (mode == RenderMode.Frame)
+        {
+            if (CmbFrameTimeMode.SelectedIndex == 1)
+            {
+                time = "largest";
+            }
+            else if (CmbFrameTimeMode.SelectedIndex == 2)
+            {
+                var raw = TxtFrameTimeValue.Text?.Trim();
+                if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var t) || t < 0)
+                {
+                    AppendLog("오류: 직접 입력 시점(--time)은 0 이상의 숫자여야 합니다.");
+                    return null;
+                }
+                time = t.ToString("0.###", CultureInfo.InvariantCulture);
+            }
+        }
+
+        string? animation = mode switch
+        {
+            RenderMode.Frame => TxtFrameAnimation.Text?.Trim(),
+            RenderMode.Sheet => TxtSheetAnimation.Text?.Trim(),
+            _ => null,
+        };
+
+        return new RenderOptions
+        {
+            Mode = mode,
+            Scale = (double)(NumRenderScale.Value ?? 0.5m),
+            Skin = TxtRenderSkin.Text?.Trim() ?? string.Empty,
+            Animation = animation,
+            Time = time,
+            AtlasPath = TxtRenderAtlas.Text?.Trim(),
+            KeepShadow = ChkKeepShadow.IsChecked ?? false,
+            NoCrop = ChkNoCrop.IsChecked ?? false,
+            NoPma = ChkNoPma.IsChecked ?? false,
+            Fps = (double)(NumSheetFps.Value ?? 24m),
+            Cols = (int)(NumSheetCols.Value ?? 8m),
+            WriteJson = ChkSheetWriteJson.IsChecked ?? true,
+            Animations = TxtFramesAnimations.Text?.Trim(),
+            Samples = (int)(NumFramesSamples.Value ?? 5m),
+            SkipUpToDate = ChkSkipUpToDate.IsChecked ?? true,
+            UseBatchWorker = ChkUseBatchWorker.IsChecked ?? true,
+        };
+    }
+
     private async void OnStartBatchRenderClick(object? sender, RoutedEventArgs e)
     {
-        var inDir = TxtRenderInputDir.Text?.Trim();
+        var inPath = TxtRenderInputDir.Text?.Trim();
         var outDir = TxtRenderOutputDir.Text?.Trim();
 
-        if (string.IsNullOrEmpty(inDir) || string.IsNullOrEmpty(outDir))
+        if (string.IsNullOrEmpty(inPath) || string.IsNullOrEmpty(outDir))
         {
-            AppendLog("오류: 렌더 입력 및 출력 폴더를 지정해주세요.");
+            AppendLog("오류: 렌더 입력 경로 및 출력 폴더를 지정해주세요.");
             return;
         }
 
-        double scale = CmbScale.SelectedIndex switch
-        {
-            1 => 1.0,
-            2 => 0.25,
-            _ => 0.5,
-        };
+        var options = TryBuildRenderOptions();
+        if (options == null) return;
 
-        var skin = TxtRenderSkin.Text?.Trim();
-        if (string.IsNullOrEmpty(skin)) skin = "all";
-
-        await RunTaskAsync("Spine 몬스터/노트 배치 렌더링 중...", "sv-cli", async ct =>
+        await RunTaskAsync($"Spine 배치 렌더링 중 ({options.ModeCommand})...", "sv-cli", async ct =>
         {
-            var ok = await _spineHwaService.RenderMonstersAsync(inDir, outDir, scale, skin, ct);
-            return ok ? "렌더링 완료" : "렌더링 완료 (확인 필요)";
+            var ok = await _spineHwaService.RenderAsync(inPath, outDir, options, ct);
+            return ok ? $"렌더링 완료 ({options.ModeCommand})" : "렌더링 완료 (확인 필요)";
         });
+    }
+
+    private async void OnInspectSkeletonsClick(object? sender, RoutedEventArgs e)
+    {
+        var inPath = TxtRenderInputDir.Text?.Trim();
+        if (string.IsNullOrEmpty(inPath))
+        {
+            AppendLog("오류: 조회할 스켈레톤 파일 또는 폴더를 지정해주세요.");
+            return;
+        }
+
+        var atlas = TxtRenderAtlas.Text?.Trim();
+        await RunTaskAsync("스켈레톤 정보 조회 중 (sv-cli info)...", "sv-cli", async ct =>
+        {
+            var ok = await _spineHwaService.InspectSkeletonsAsync(inPath, atlas, ct);
+            return ok ? "정보 조회 완료" : "정보 조회 실패";
+        });
+    }
+
+    private void OnClearRenderCacheClick(object? sender, RoutedEventArgs e)
+    {
+        var outDir = TxtRenderOutputDir.Text?.Trim();
+        if (string.IsNullOrEmpty(outDir))
+        {
+            AppendLog("오류: 출력 폴더가 비어 있습니다.");
+            return;
+        }
+        _spineHwaService.ClearRenderManifest(outDir);
     }
 
     private void OnOpenRenderOutputDirClick(object? sender, RoutedEventArgs e) =>
         OpenFolderInExplorer(TxtRenderOutputDir.Text);
+
+    #endregion
+
+    #region Event Handlers - Recipe Tab
+
+    private async void OnLoadRecipeFileClick(object? sender, RoutedEventArgs e)
+    {
+        var file = await PickFileAsync("레시피 JSON 파일 선택", "레시피 JSON (*.json)", "*.json");
+        if (file == null) return;
+
+        try
+        {
+            var loaded = _recipeService.LoadFromFile(file, _configService.Config.ExtractedOutputDir);
+            _recipeEntries.Clear();
+            foreach (var item in loaded) _recipeEntries.Add(item);
+            _configService.Config.LastRecipePath = file;
+            _configService.Save();
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[레시피] 파일 로드 실패: {ex.Message}");
+        }
+    }
+
+    private async void OnLoadRecipeDirClick(object? sender, RoutedEventArgs e)
+    {
+        var dir = await PickFolderAsync("레시피 JSON 폴더 선택");
+        if (dir == null) return;
+
+        try
+        {
+            var loaded = _recipeService.LoadFromDirectory(dir, _configService.Config.ExtractedOutputDir);
+            _recipeEntries.Clear();
+            foreach (var item in loaded) _recipeEntries.Add(item);
+            _configService.Config.LastRecipePath = dir;
+            _configService.Save();
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[레시피] 폴더 로드 실패: {ex.Message}");
+        }
+    }
+
+    private async void OnSaveRecipeFileClick(object? sender, RoutedEventArgs e)
+    {
+        if (_recipeEntries.Count == 0)
+        {
+            AppendLog("[레시피] 저장할 항목이 없습니다.");
+            return;
+        }
+
+        var file = await SaveFileAsync("레시피 JSON 저장", "recipe.json", "레시피 JSON (*.json)", "*.json");
+        if (file == null) return;
+
+        try
+        {
+            _recipeService.SaveToFile(file, _recipeEntries);
+            _configService.Config.LastRecipePath = file;
+            _configService.Save();
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"[레시피] 저장 실패: {ex.Message}");
+        }
+    }
+
+    private void OnSelectAllRecipesClick(object? sender, RoutedEventArgs e)
+    {
+        foreach (var entry in _recipeEntries) entry.IsSelected = true;
+    }
+
+    private void OnDeselectAllRecipesClick(object? sender, RoutedEventArgs e)
+    {
+        foreach (var entry in _recipeEntries) entry.IsSelected = false;
+    }
+
+    private void OnClearRecipesClick(object? sender, RoutedEventArgs e) => _recipeEntries.Clear();
+
+    private async void OnBrowseRecipeOutputDirClick(object? sender, RoutedEventArgs e) =>
+        await BrowseFolderIntoAsync(TxtRecipeOutputDir, "레시피 렌더링 결과 폴더 선택");
+
+    private void OnOpenRecipeOutputDirClick(object? sender, RoutedEventArgs e) =>
+        OpenFolderInExplorer(TxtRecipeOutputDir.Text);
+
+    private void OnOpenRecipeEntryViewerClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string path })
+        {
+            _spineHwaService.LaunchViewer(path);
+        }
+    }
+
+    private async void OnBrowseNewRecipePathClick(object? sender, RoutedEventArgs e)
+    {
+        var file = await PickFileAsync("스켈레톤 파일 선택", "Spine 스켈레톤 (*.skel, *.json)", "*.skel", "*.json");
+        if (file != null) TxtNewRecipePath.Text = file;
+    }
+
+    private void OnAddRecipeEntryClick(object? sender, RoutedEventArgs e)
+    {
+        var path = TxtNewRecipePath.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            AppendLog("[레시피] 추가할 스켈레톤 경로를 입력하세요.");
+            return;
+        }
+
+        _recipeEntries.Add(new RecipeEntry
+        {
+            IsSelected = true,
+            Path = path,
+            Animation = NullIfBlank(TxtNewRecipeAnim.Text),
+            Time = NullIfBlank(TxtNewRecipeTime.Text),
+            Skin = NullIfBlank(TxtNewRecipeSkin.Text),
+            Name = NullIfBlank(TxtNewRecipeName.Text),
+            Pair = ChkNewRecipePair.IsChecked ?? false,
+        });
+    }
+
+    private void OnRemoveSelectedRecipeClick(object? sender, RoutedEventArgs e)
+    {
+        var toRemove = _recipeEntries.Where(x => x.IsSelected).ToList();
+        foreach (var item in toRemove) _recipeEntries.Remove(item);
+    }
+
+    private async void OnStartRecipeRenderClick(object? sender, RoutedEventArgs e)
+    {
+        var outDir = TxtRecipeOutputDir.Text?.Trim();
+        if (string.IsNullOrEmpty(outDir))
+        {
+            AppendLog("[레시피] 오류: 출력 폴더를 지정하세요.");
+            return;
+        }
+
+        var selected = _recipeEntries.Where(x => x.IsSelected).ToList();
+        if (selected.Count == 0)
+        {
+            AppendLog("[레시피] 렌더링할 항목이 선택되지 않았습니다.");
+            return;
+        }
+
+        var defaults = new RecipeRenderOptions(
+            Scale: (double)(NumRecipeScale.Value ?? 0.5m),
+            KeepShadow: ChkRecipeKeepShadow.IsChecked ?? false,
+            Crop: !(ChkRecipeNoCrop.IsChecked ?? false),
+            Pma: !(ChkRecipeNoPma.IsChecked ?? false));
+
+        await RunTaskAsync($"레시피 일괄 렌더링 중 ({selected.Count}개)...", "레시피", async ct =>
+        {
+            var summary = await _recipeService.RenderRecipeAsync(
+                _configService.Config.SvCliExe,
+                selected,
+                outDir,
+                defaults,
+                _configService.Config.EffectiveParallelJobs,
+                ct);
+            return $"레시피 렌더 완료 (출력 {summary.Rendered} / 실패 {summary.Failed})";
+        });
+    }
+
+    private static string? NullIfBlank(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     #endregion
 
@@ -485,6 +794,8 @@ public partial class MainWindow : Window
         cfg.WorkOutputDir = CfgWorkOutputDir.Text?.Trim() ?? cfg.WorkOutputDir;
         cfg.BmsNoteSkinDir = CfgBmsNoteSkinDir.Text?.Trim() ?? cfg.BmsNoteSkinDir;
         cfg.MaxParallelJobs = (int)(NumParallelJobs.Value ?? 0);
+        cfg.SkipUpToDateRender = ChkSkipUpToDate.IsChecked ?? true;
+        cfg.UseBatchWorker = ChkUseBatchWorker.IsChecked ?? true;
         var url = TxtGithubUrl.Text?.Trim();
         if (!string.IsNullOrEmpty(url)) cfg.GithubRepoUrl = url;
 
@@ -554,6 +865,25 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             AppendLog($"파일 선택 오류: {ex.Message}");
+            return null;
+        }
+    }
+
+    private async Task<string?> SaveFileAsync(string title, string suggestedFileName, string filterName, params string[] patterns)
+    {
+        try
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = title,
+                SuggestedFileName = suggestedFileName,
+                FileTypeChoices = new[] { new FilePickerFileType(filterName) { Patterns = patterns } }
+            });
+            return file?.Path.LocalPath;
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"파일 저장 대화상자 오류: {ex.Message}");
             return null;
         }
     }
