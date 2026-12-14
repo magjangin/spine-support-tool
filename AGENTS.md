@@ -4,6 +4,7 @@ Muse Dash(Unity/Il2Cpp)의 `gamescene_*.bundle` 추출, `spine-hwa`(`sv-cli.exe`
 
 - **대상 게임/환경:** `H:\muse dash hwa` (`MuseDash_Data\StreamingAssets\aa\StandaloneWindows64\gamescene_*.bundle`, Steam 다운그레이드 및 `.acf` 자동 업데이트 차단 환경 준수)
 - **연동 도구:** `spine-hwa` (`H:\source\repos\spine hwa`, Spine 3.8.99 C++ 런타임 직결 Rust 뷰어/CLI `sv-cli.exe`), `AssetStudioModCLI` v0.19.0 (`H:\AssetStudioMod.v0.19.0\cli\AssetStudioModCLI_net9_win64\AssetStudioModCLI.exe`)
+- **외부 API:** `SpineHwaService.Install.cs`에서 **GitHub Releases API**(`https://api.github.com/repos/{owner}/{repo}/releases/latest`)로 최신 릴리즈를 조회·다운로드한다.
 
 ---
 
