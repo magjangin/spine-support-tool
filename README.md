@@ -1,3 +1,5 @@
+[한국어](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
+
 # Spine Support Tool (뮤즈대쉬 & Spine 3.8 자동화 워크스테이션)
 
 > **뮤즈대쉬 `gamescene` 에셋 번들 추출부터 Spine 3.8 몬스터/노트 배치 렌더링, BMS 커스텀 차트 에디터 노트 스킨 규격 동기화까지 원클릭으로 처리하는 Avalonia UI 데스크톱 도구**
