@@ -1,3 +1,5 @@
+[한국어](build-test-release.md) · [English](../docs-en/build-test-release.md) · [日本語](../docs-ja/build-test-release.md) · [简体中文](../docs-zh-CN/build-test-release.md)
+
 # 빌드, 회귀 검증 및 릴리즈 패키징
 
 ## 1. 빌드 및 산출물 위치

@@ -1,3 +1,5 @@
+[한국어](pipeline-and-architecture.md) · [English](../docs-en/pipeline-and-architecture.md) · [日本語](../docs-ja/pipeline-and-architecture.md) · [简体中文](../docs-zh-CN/pipeline-and-architecture.md)
+
 # 파이프라인 아키텍처 및 모듈 구성
 
 ## 1. 프로젝트 개요 및 타깃 환경
