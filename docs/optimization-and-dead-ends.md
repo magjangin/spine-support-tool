@@ -1,3 +1,5 @@
+[한국어](optimization-and-dead-ends.md) · [English](../docs-en/optimization-and-dead-ends.md) · [日本語](../docs-ja/optimization-and-dead-ends.md) · [简体中文](../docs-zh-CN/optimization-and-dead-ends.md)
+
 # 병목 최적화, 구조적 개선 및 Dead Ends
 
 ## 1. 핵심 병목 최적화 실측 (v1.1)
