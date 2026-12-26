@@ -5,7 +5,7 @@
 # パイプラインアーキテクチャおよびモジュール構成
 
 ## 1. プロジェクト概要とターゲット環境
-- **プロジェクト名:** Spine Support Tool（`v1.2.0`、`.NET 10.0` WinExe + `Avalonia 12.1.3`）
+- **プロジェクト名:** Spine Support Tool（`v1.2.1`、`.NET 10.0` WinExe + `Avalonia 12.2.2`）
 - **目的:** Muse Dash の `gamescene_*.bundle` アセットバンドル抽出、`spine-hwa`（`SpineViewer.exe` / `sv-cli.exe`）による Spine 3.8 モンスター／ノーツ一括レンダリング（`frame`/`sheet`/`frames`/`info`）、レシピ（JSON）精密再レンダリング、BMS カスタム譜面エディタのノーツスキン規格への同期をワンクリックで支援する Avalonia UI デスクトップツール。
 - **対象ゲーム:** Muse Dash（Unity / Il2Cpp）
   - ゲームパス: `H:\muse dash hwa`（またはユーザー環境のカスタム指定）

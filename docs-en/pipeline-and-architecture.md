@@ -5,7 +5,7 @@
 # Pipeline Architecture and Module Structure
 
 ## 1. Project Overview and Target Environment
-- **Project name:** Spine Support Tool (`v1.2.0`, `.NET 10.0` WinExe + `Avalonia 12.1.3`)
+- **Project name:** Spine Support Tool (`v1.2.1`, `.NET 10.0` WinExe + `Avalonia 12.2.2`)
 - **Purpose:** An Avalonia UI desktop tool that provides one-click extraction of Muse Dash `gamescene_*.bundle` asset bundles, Spine 3.8 enemy/note batch rendering (`frame`/`sheet`/`frames`/`info`) via `spine-hwa` (`SpineViewer.exe` / `sv-cli.exe`), precision recipe (JSON) re-rendering, and note-skin spec synchronization for the BMS custom chart editor.
 - **Target game:** Muse Dash (Unity / Il2Cpp)
   - Game path: `H:\muse dash hwa` (or user-configured custom path)

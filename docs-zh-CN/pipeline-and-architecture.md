@@ -5,7 +5,7 @@
 # 流水线架构与模块组成
 
 ## 1. 项目概述与目标环境
-- **项目名称:** Spine Support Tool（`v1.2.0`，`.NET 10.0` WinExe + `Avalonia 12.1.3`）
+- **项目名称:** Spine Support Tool（`v1.2.1`，`.NET 10.0` WinExe + `Avalonia 12.2.2`）
 - **目的:** 一键支持 Muse Dash（喵斯快跑）`gamescene_*.bundle` 资源包提取、通过 `spine-hwa`（`SpineViewer.exe` / `sv-cli.exe`）批量渲染 Spine 3.8 敌人/音符（`frame`/`sheet`/`frames`/`info`）、配方（JSON）精确重渲染以及同步到 BMS 自制谱面编辑器音符皮肤规范的 Avalonia UI 桌面工具。
 - **目标游戏:** Muse Dash（Unity / Il2Cpp）
   - 游戏路径: `H:\muse dash hwa`（或用户环境自定义路径）

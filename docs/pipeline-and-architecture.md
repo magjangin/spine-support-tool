@@ -3,7 +3,7 @@
 # 파이프라인 아키텍처 및 모듈 구성
 
 ## 1. 프로젝트 개요 및 타깃 환경
-- **프로젝트명:** Spine Support Tool (`v1.2.0`, `.NET 10.0` WinExe + `Avalonia 12.1.3`)
+- **프로젝트명:** Spine Support Tool (`v1.2.1`, `.NET 10.0` WinExe + `Avalonia 12.2.2`)
 - **목적:** 뮤즈대쉬(Muse Dash)의 `gamescene_*.bundle` 에셋 번들 추출, `spine-hwa` (`SpineViewer.exe` / `sv-cli.exe`)를 통한 Spine 3.8 몬스터/노트 배치 렌더링(`frame`/`sheet`/`frames`/`info`), 레시피(JSON) 정밀 재렌더, BMS 커스텀 차트 에디터 노트 스킨 규격 동기화를 원클릭으로 지원하는 Avalonia UI 데스크톱 도구.
 - **대상 게임:** Muse Dash (Unity / Il2Cpp)
   - 게임 경로: `H:\muse dash hwa` (또는 사용자 환경 커스텀 지정)
