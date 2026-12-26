@@ -15,6 +15,14 @@ dist/
 *.log
 *.zip
 
+# Secrets & local runtime config
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+appsettings.json
+
 # OS generated
 Thumbs.db
 ehthumbs.db

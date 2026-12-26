@@ -77,21 +77,18 @@ internal static class HiddenDesktop
         var (process, stdOutRead, stdErrRead) = Start(desktopName, fileName, commandLine.ToString(), workingDirectory);
 
         using var processHandle = process.Handle;
-        using var outStream = new FileStream(stdOutRead, FileAccess.Read, 4096, isAsync: false);
-        using var errStream = new FileStream(stdErrRead, FileAccess.Read, 4096, isAsync: false);
+        // 파이프 핸들 소유권을 읽기 작업으로 넘겨, 취소 시 조기 Dispose 레이스와 미관찰 예외를 막는다.
+        var outTask = ReadPipeAsync(stdOutRead, encoding);
+        var errTask = ReadPipeAsync(stdErrRead, encoding);
 
-        // 파이프 읽기는 동기 핸들이므로 스레드 풀에서 끝(EOF)까지 비운다.
-        var outTask = Task.Run(() => new StreamReader(outStream, encoding).ReadToEnd());
-        var errTask = Task.Run(() => new StreamReader(errStream, encoding).ReadToEnd());
-
-        using var killRegistration = ct.Register(() => KillTree(process.ProcessId));
+        using var killRegistration = ct.Register(() => KillTree(processHandle, process.ProcessId));
         try
         {
             await WaitForExitAsync(processHandle, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            KillTree(process.ProcessId);
+            KillTree(processHandle, process.ProcessId);
             throw;
         }
 
@@ -104,6 +101,21 @@ internal static class HiddenDesktop
         var stdErr = await errTask.ConfigureAwait(false);
         return new ProcessResult(unchecked((int)exitCode), stdOut, stdErr);
     }
+
+    private static Task<string> ReadPipeAsync(SafeFileHandle readHandle, Encoding encoding) =>
+        Task.Run(() =>
+        {
+            try
+            {
+                using var stream = new FileStream(readHandle, FileAccess.Read, 4096, isAsync: false);
+                using var reader = new StreamReader(stream, encoding);
+                return reader.ReadToEnd();
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+            {
+                return string.Empty;
+            }
+        });
 
     private readonly record struct StartedProcess(SafeProcessHandle Handle, int ProcessId);
 
@@ -199,13 +211,25 @@ internal static class HiddenDesktop
         var waitHandle = new ProcessWaitHandle(handle);
         var registration = ThreadPool.RegisterWaitForSingleObject(waitHandle, (_, _) => tcs.TrySetResult(), null, Timeout.Infinite, executeOnlyOnce: true);
         var ctReg = ct.Register(() => tcs.TrySetCanceled(ct));
-        return tcs.Task.ContinueWith(t =>
+        return CleanupAsync(tcs.Task, registration, ctReg, waitHandle);
+
+        static async Task CleanupAsync(Task task, RegisteredWaitHandle registration, CancellationTokenRegistration ctReg, WaitHandle waitHandle)
         {
-            registration.Unregister(null);
-            ctReg.Dispose();
-            waitHandle.Dispose();
-            return t;
-        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default).Unwrap();
+            try
+            {
+                await task.ConfigureAwait(false);
+            }
+            finally
+            {
+                ctReg.Dispose();
+                using var done = new ManualResetEvent(false);
+                if (registration.Unregister(done))
+                {
+                    done.WaitOne();
+                }
+                waitHandle.Dispose();
+            }
+        }
     }
 
     private sealed class ProcessWaitHandle : WaitHandle
@@ -217,10 +241,15 @@ internal static class HiddenDesktop
         }
     }
 
-    private static void KillTree(int processId)
+    private static void KillTree(SafeProcessHandle processHandle, int processId)
     {
         try
         {
+            // 이미 종료된 핸들이면 PID 재사용으로 무관한 프로세스를 종료하지 않도록 건너뛴다.
+            if (processHandle.IsClosed || processHandle.IsInvalid || WaitForSingleObject(processHandle, 0) != WaitTimeout)
+            {
+                return;
+            }
             using var p = Process.GetProcessById(processId);
             p.Kill(entireProcessTree: true);
         }
@@ -276,6 +305,7 @@ internal static class HiddenDesktop
     private const uint ExtendedStartupInfoPresent = 0x00080000;
     private const int StartfUseStdHandles = 0x00000100;
     private const uint HandleFlagInherit = 0x00000001;
+    private const uint WaitTimeout = 0x00000102;
     private static readonly IntPtr ProcThreadAttributeHandleList = (IntPtr)0x00020002;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -341,6 +371,9 @@ internal static class HiddenDesktop
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr hObject);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(SafeProcessHandle hHandle, uint dwMilliseconds);
 
     #endregion
 }

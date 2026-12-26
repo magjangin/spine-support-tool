@@ -304,9 +304,10 @@ public sealed class RecipeService : ServiceBase
         else
         {
             var stem = Path.GetFileNameWithoutExtension(skelPath);
-            var outName = !string.IsNullOrWhiteSpace(entry.Name)
-                ? entry.Name.Trim()
-                : (!string.IsNullOrEmpty(skin) ? $"{stem}__{skin}" : stem);
+            var fallback = !string.IsNullOrEmpty(skin) ? $"{stem}__{skin}" : stem;
+            var outName = PathSafety.SanitizeFileName(
+                !string.IsNullOrWhiteSpace(entry.Name) ? entry.Name : fallback,
+                fallback);
             args.Add("--out");
             args.Add(Path.Combine(outRoot, outName + ".png"));
             if (!string.IsNullOrEmpty(skin))

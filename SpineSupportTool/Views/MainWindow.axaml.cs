@@ -42,6 +42,7 @@ public partial class MainWindow : Window
     private (int Current, int Total, double Percentage)? _pendingProgress;
 
     private CancellationTokenSource? _currentCts;
+    private bool _isClosing;
 
     public MainWindow()
     {
@@ -83,7 +84,7 @@ public partial class MainWindow : Window
         RefreshBundles();
         TryRestoreLastRecipe(_configService.Config.LastRecipePath);
         if (_configService.LastError != null) AppendLog($"[설정] {_configService.LastError}");
-        AppendLog("[시스템] Spine Support Tool v1.2 초기화 완료.");
+        AppendLog("[시스템] Spine Support Tool v1.2.3 초기화 완료.");
     }
 
     private void TryRestoreLastRecipe(string? path)
@@ -106,6 +107,7 @@ public partial class MainWindow : Window
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
+        _isClosing = true;
         // 창을 닫을 때 실행 중인 외부 프로세스(sv-cli, AssetStudio 등) 트리를 정리한다.
         try { _currentCts?.Cancel(); } catch (ObjectDisposedException) { }
         _uiFlushTimer.Stop();
@@ -193,6 +195,7 @@ public partial class MainWindow : Window
 
     private void FlushPendingUi()
     {
+        if (_isClosing) return;
         FlushProgress();
         FlushLogs();
     }
@@ -278,7 +281,7 @@ public partial class MainWindow : Window
             _currentCts = null;
         }
 
-        SetBusy(false, finalStatus);
+        if (!_isClosing) SetBusy(false, finalStatus);
     }
 
     private void SetBusy(bool isBusy, string status)

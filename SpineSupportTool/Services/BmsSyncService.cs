@@ -124,14 +124,17 @@ public partial class BmsSyncService : ServiceBase
         return s.Length == d.Length && s.LastWriteTimeUtc == d.LastWriteTimeUtc;
     }
 
-    private static bool IsSameOrNested(string a, string b)
+    internal static bool IsSameOrNested(string a, string b)
     {
-        static bool IsUnder(string parent, string child) =>
-            child.Equals(parent, StringComparison.OrdinalIgnoreCase)
-            || child.StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        static bool IsUnder(string parent, string child)
+        {
+            if (child.Equals(parent, StringComparison.OrdinalIgnoreCase)) return true;
+            var prefix = Path.EndsInDirectorySeparator(parent) ? parent : parent + Path.DirectorySeparatorChar;
+            return child.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+        }
         return IsUnder(a, b) || IsUnder(b, a);
     }
 
-    [GeneratedRegex(@"^([0-9]{2})([0-9]{2})(_[a-zA-Z0-9_]+)?\.png$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^([0-9]{2})([0-9]{2})(_[a-zA-Z0-9_]+)?\.png$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex MonsterNameRegex();
 }

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using SpineSupportTool.Services;
 
 namespace SpineSupportTool.Models;
 
@@ -63,16 +64,18 @@ public sealed partial class BundleItem : INotifyPropertyChanged
         }
 
         var generalMatch = GeneralSceneRegex().Match(fileName);
-        return generalMatch.Success ? generalMatch.Groups[1].Value : "gamescene";
+        return generalMatch.Success
+            ? PathSafety.SanitizeFileName(generalMatch.Groups[1].Value, "gamescene")
+            : "gamescene";
     }
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
     // 소스 생성기 정규식: 런타임 컴파일/JIT 비용 없이 시작 시점부터 최적화된 매처 사용
-    [GeneratedRegex(@"gamescene_([0-9]{2})(_cy|_fool)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"gamescene_([0-9]{2})(_cy|_fool)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex SceneNumRegex();
 
-    [GeneratedRegex(@"gamescene_([a-zA-Z0-9_]+?)_assets", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"gamescene_([a-zA-Z0-9_]+?)_assets", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex GeneralSceneRegex();
 }

@@ -148,7 +148,12 @@ public partial class SpineHwaService
 
                 var url = asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
                 long size = asset.TryGetProperty("size", out var s) && s.TryGetInt64(out var v) ? v : 0;
-                if (!string.IsNullOrEmpty(url)) return (url, size);
+                if (!string.IsNullOrEmpty(url)
+                    && Uri.TryCreate(url, UriKind.Absolute, out var downloadUri)
+                    && downloadUri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (url, size);
+                }
             }
         }
 
@@ -195,6 +200,16 @@ public partial class SpineHwaService
 
         if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
         {
+            if (!uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)
+                && !uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            if (!uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+                && !uri.Host.Equals("www.github.com", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
             var segments = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
             if (segments.Length < 2) return false;
             owner = segments[0];
@@ -208,6 +223,6 @@ public partial class SpineHwaService
             owner = parts[0];
             repo = parts[1];
         }
-        return owner.Length > 0 && repo.Length > 0;
+        return owner.Length > 0 && repo.Length > 0 && owner is not ("." or "..") && repo is not ("." or "..");
     }
 }
