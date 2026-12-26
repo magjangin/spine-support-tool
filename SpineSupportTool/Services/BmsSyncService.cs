@@ -132,6 +132,6 @@ public partial class BmsSyncService : ServiceBase
         return IsUnder(a, b) || IsUnder(b, a);
     }
 
-    [GeneratedRegex(@"^([0-9]{2})([0-9]{2})(_[a-zA-Z0-9_]+)?\.png$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^([0-9]{2})([0-9]{2})(_[a-zA-Z0-9_]+)?\.png$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex MonsterNameRegex();
 }
