@@ -107,7 +107,7 @@ public partial class MainWindow : Window
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
         // 창을 닫을 때 실행 중인 외부 프로세스(sv-cli, AssetStudio 등) 트리를 정리한다.
-        _currentCts?.Cancel();
+        try { _currentCts?.Cancel(); } catch (ObjectDisposedException) { }
         _uiFlushTimer.Stop();
     }
 
@@ -310,7 +310,7 @@ public partial class MainWindow : Window
         if (_currentCts is { IsCancellationRequested: false } cts)
         {
             AppendLog("[시스템] 사용자가 작업 취소를 요청했습니다...");
-            cts.Cancel();
+            try { cts.Cancel(); } catch (ObjectDisposedException) { }
             BtnCancelTask.IsEnabled = false;
         }
     }

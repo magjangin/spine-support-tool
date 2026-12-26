@@ -58,16 +58,17 @@ public class ConfigService
 
     public bool Save()
     {
+        var tmp = _configPath + ".tmp";
         try
         {
             // 임시 파일에 쓴 뒤 교체해 저장 도중 종료돼도 설정 파일이 잘리지 않게 한다.
-            var tmp = _configPath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(Config, JsonOptions));
             File.Move(tmp, _configPath, overwrite: true);
             return true;
         }
         catch (Exception ex)
         {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
             LastError = $"설정 저장 실패 ({_configPath}): {ex.Message}";
             return false;
         }

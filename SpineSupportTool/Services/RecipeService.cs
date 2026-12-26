@@ -91,8 +91,16 @@ public sealed class RecipeService : ServiceBase
 
         var doc = new RecipeFileDocument { Entries = entries.ToList() };
         var tmp = fullPath + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(doc, JsonOptions));
-        File.Move(tmp, fullPath, overwrite: true);
+        try
+        {
+            File.WriteAllText(tmp, JsonSerializer.Serialize(doc, JsonOptions));
+            File.Move(tmp, fullPath, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            throw;
+        }
         Log($"레시피 저장 완료: {fullPath} ({doc.Entries.Count}개 항목)");
     }
 

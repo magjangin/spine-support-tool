@@ -74,8 +74,16 @@ public sealed class RenderManifestService
         Directory.CreateDirectory(outputDir);
         var path = GetManifestPath(outputDir);
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(manifest, JsonOptions));
-        File.Move(tmp, path, overwrite: true);
+        try
+        {
+            File.WriteAllText(tmp, JsonSerializer.Serialize(manifest, JsonOptions));
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            throw;
+        }
     }
 
     public bool Clear(string outputDir)
