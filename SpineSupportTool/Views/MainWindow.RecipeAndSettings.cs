@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using SpineSupportTool.Models;
@@ -18,7 +19,9 @@ public partial class MainWindow
 
         try
         {
-            var loaded = _recipeService.LoadFromFile(file, _configService.Config.ExtractedOutputDir);
+            var fallbackDir = _configService.Config.ExtractedOutputDir;
+            var loaded = await Task.Run(() => _recipeService.LoadFromFile(file, fallbackDir));
+            if (_isClosing) return;
             _recipeEntries.Clear();
             _recipeEntries.AddRange(loaded);
             _configService.Config.LastRecipePath = file;
@@ -26,7 +29,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            AppendLog($"[레시피] 파일 로드 실패: {ex.Message}");
+            if (!_isClosing) AppendLog($"[레시피] 파일 로드 실패: {ex.Message}");
         }
     }
 
@@ -37,7 +40,9 @@ public partial class MainWindow
 
         try
         {
-            var loaded = _recipeService.LoadFromDirectory(dir, _configService.Config.ExtractedOutputDir);
+            var fallbackDir = _configService.Config.ExtractedOutputDir;
+            var loaded = await Task.Run(() => _recipeService.LoadFromDirectory(dir, fallbackDir));
+            if (_isClosing) return;
             _recipeEntries.Clear();
             _recipeEntries.AddRange(loaded);
             _configService.Config.LastRecipePath = dir;
@@ -45,7 +50,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            AppendLog($"[레시피] 폴더 로드 실패: {ex.Message}");
+            if (!_isClosing) AppendLog($"[레시피] 폴더 로드 실패: {ex.Message}");
         }
     }
 
@@ -62,13 +67,15 @@ public partial class MainWindow
 
         try
         {
-            _recipeService.SaveToFile(file, _recipeEntries);
+            var snapshot = _recipeEntries.ToList();
+            await Task.Run(() => _recipeService.SaveToFile(file, snapshot));
+            if (_isClosing) return;
             _configService.Config.LastRecipePath = file;
             _configService.Save();
         }
         catch (Exception ex)
         {
-            AppendLog($"[레시피] 저장 실패: {ex.Message}");
+            if (!_isClosing) AppendLog($"[레시피] 저장 실패: {ex.Message}");
         }
     }
 

@@ -84,26 +84,27 @@ public partial class MainWindow : Window
         LoadConfigToUi(_configService.Config);
         RefreshSpineHwaStatus();
         _ = RefreshBundlesAsync();
-        TryRestoreLastRecipe(_configService.Config.LastRecipePath);
+        _ = RestoreLastRecipeAsync(_configService.Config.LastRecipePath);
         if (_configService.LastError != null) AppendLog($"[설정] {_configService.LastError}");
         AppendLog("[시스템] Spine Support Tool v1.2.3 초기화 완료.");
     }
 
-    private void TryRestoreLastRecipe(string? path)
+    private async Task RestoreLastRecipeAsync(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path)) return;
+        if (string.IsNullOrWhiteSpace(path) || _isClosing) return;
         try
         {
             var fallbackDir = _configService.Config.ExtractedOutputDir;
-            List<RecipeEntry>? loaded = File.Exists(path)
-                ? _recipeService.LoadFromFile(path, fallbackDir)
-                : (Directory.Exists(path) ? _recipeService.LoadFromDirectory(path, fallbackDir) : null);
-            if (loaded == null) return;
+            List<RecipeEntry>? loaded = await Task.Run(() =>
+                File.Exists(path)
+                    ? _recipeService.LoadFromFile(path, fallbackDir)
+                    : (Directory.Exists(path) ? _recipeService.LoadFromDirectory(path, fallbackDir) : null));
+            if (loaded == null || _isClosing || _recipeEntries.Count > 0) return;
             _recipeEntries.AddRange(loaded);
         }
         catch (Exception ex)
         {
-            AppendLog($"[레시피] 이전 레시피 복원 건너뜀: {ex.Message}");
+            if (!_isClosing) AppendLog($"[레시피] 이전 레시피 복원 건너뜀: {ex.Message}");
         }
     }
 
