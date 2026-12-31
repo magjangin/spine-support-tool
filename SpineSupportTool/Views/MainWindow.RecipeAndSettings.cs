@@ -20,7 +20,7 @@ public partial class MainWindow
         {
             var loaded = _recipeService.LoadFromFile(file, _configService.Config.ExtractedOutputDir);
             _recipeEntries.Clear();
-            foreach (var item in loaded) _recipeEntries.Add(item);
+            _recipeEntries.AddRange(loaded);
             _configService.Config.LastRecipePath = file;
             _configService.Save();
         }
@@ -39,7 +39,7 @@ public partial class MainWindow
         {
             var loaded = _recipeService.LoadFromDirectory(dir, _configService.Config.ExtractedOutputDir);
             _recipeEntries.Clear();
-            foreach (var item in loaded) _recipeEntries.Add(item);
+            _recipeEntries.AddRange(loaded);
             _configService.Config.LastRecipePath = dir;
             _configService.Save();
         }
@@ -127,8 +127,10 @@ public partial class MainWindow
 
     private void OnRemoveSelectedRecipeClick(object? sender, RoutedEventArgs e)
     {
-        var toRemove = _recipeEntries.Where(x => x.IsSelected).ToList();
-        foreach (var item in toRemove) _recipeEntries.Remove(item);
+        var kept = _recipeEntries.Where(x => !x.IsSelected).ToList();
+        if (kept.Count == _recipeEntries.Count) return;
+        _recipeEntries.Clear();
+        _recipeEntries.AddRange(kept);
     }
 
     private async void OnStartRecipeRenderClick(object? sender, RoutedEventArgs e)
@@ -249,7 +251,7 @@ public partial class MainWindow
 
         bool saved = _configService.Save();
         RefreshSpineHwaStatus();
-        RefreshBundles();
+        _ = RefreshBundlesAsync();
         UpdateConfigDerivedPaths(cfg.WorkOutputDir);
         AppendLog(saved
             ? "[설정] 환경 설정이 성공적으로 저장되었습니다."

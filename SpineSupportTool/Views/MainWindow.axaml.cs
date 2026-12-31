@@ -7,6 +7,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -29,8 +30,8 @@ public partial class MainWindow : Window
     private readonly BmsSyncService _bmsService;
     private readonly RecipeService _recipeService;
 
-    private readonly ObservableCollection<BundleItem> _bundles = new();
-    private readonly ObservableCollection<RecipeEntry> _recipeEntries = new();
+    private readonly AvaloniaList<BundleItem> _bundles = new();
+    private readonly AvaloniaList<RecipeEntry> _recipeEntries = new();
     private readonly ConcurrentQueue<string> _pendingLogs = new();
     private readonly Queue<string> _logLines = new();
     private readonly StringBuilder _logBuilder = new();
@@ -43,6 +44,7 @@ public partial class MainWindow : Window
 
     private CancellationTokenSource? _currentCts;
     private bool _isClosing;
+    private bool _isScanningBundles;
 
     public MainWindow()
     {
@@ -81,7 +83,7 @@ public partial class MainWindow : Window
     {
         LoadConfigToUi(_configService.Config);
         RefreshSpineHwaStatus();
-        RefreshBundles();
+        _ = RefreshBundlesAsync();
         TryRestoreLastRecipe(_configService.Config.LastRecipePath);
         if (_configService.LastError != null) AppendLog($"[설정] {_configService.LastError}");
         AppendLog("[시스템] Spine Support Tool v1.2.3 초기화 완료.");
@@ -97,7 +99,7 @@ public partial class MainWindow : Window
                 ? _recipeService.LoadFromFile(path, fallbackDir)
                 : (Directory.Exists(path) ? _recipeService.LoadFromDirectory(path, fallbackDir) : null);
             if (loaded == null) return;
-            foreach (var entry in loaded) _recipeEntries.Add(entry);
+            _recipeEntries.AddRange(loaded);
         }
         catch (Exception ex)
         {
@@ -168,12 +170,24 @@ public partial class MainWindow : Window
         target.Foreground = ok ? okBrush : failBrush;
     }
 
-    private void RefreshBundles()
+    private async Task RefreshBundlesAsync()
     {
-        _bundles.Clear();
-        foreach (var item in _bundleService.ScanBundles())
+        if (_isScanningBundles || _isClosing) return;
+        _isScanningBundles = true;
+        try
         {
-            _bundles.Add(item);
+            var scanned = await Task.Run(() => _bundleService.ScanBundles());
+            if (_isClosing) return;
+            _bundles.Clear();
+            _bundles.AddRange(scanned);
+        }
+        catch (Exception ex)
+        {
+            if (!_isClosing) AppendLog($"[번들추출] 번들 목록 스캔 실패: {ex.Message}");
+        }
+        finally
+        {
+            _isScanningBundles = false;
         }
     }
 

@@ -60,7 +60,7 @@ public partial class MainWindow
 
     #region Event Handlers - Bundle Extractor Tab
 
-    private void OnRefreshBundlesClick(object? sender, RoutedEventArgs e) => RefreshBundles();
+    private async void OnRefreshBundlesClick(object? sender, RoutedEventArgs e) => await RefreshBundlesAsync();
 
     private void OnSelectAllBundlesClick(object? sender, RoutedEventArgs e) => SelectBundles(_ => true);
 
